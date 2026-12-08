@@ -10,12 +10,14 @@ Project này được xây dựng nhằm mục tiêu giúp **người dùng cu�
 3. Hệ thống tự động tìm các đoạn thông tin liên quan nhất trong **Qdrant** rồi gửi kèm cho **Google Gemini AI** để tổng hợp và trả lời chính xác cho người dùng (mô hình **RAG — Retrieval-Augmented Generation**).
 
 ### Tiến độ hiện tại
+- [x] Đọc dữ liệu từ file `.txt` và chuẩn hóa Unicode tiếng Việt (`loader.py`).
+- [x] Chia nhỏ văn bản thành các chunk có gối đầu `overlap` (`chunker.py`).
 - [x] Khởi tạo collection trong Qdrant và lưu trữ vector (`upsert`).
 - [x] Gọi Google Gemini Embedding API (REST) để chuyển văn bản và câu hỏi thành vector.
-- [x] Tìm kiếm ngữ nghĩa (Semantic Search) trong Qdrant để truy xuất đoạn văn bản liên quan.
-- [ ] Đọc dữ liệu trực tiếp từ file (`.txt`, `.pdf`, ...) và chia nhỏ văn bản (chunking).
-- [ ] Gửi các đoạn text tìm được từ Qdrant sang Gemini Chat API (`generateContent`) để sinh câu trả lời hoàn chỉnh cho người dùng.
-- [ ] Tách cấu hình `.env` và đóng gói giao diện / API cho người dùng cuối.
+- [x] Tìm kiếm ngữ nghĩa (Semantic Search) trong Qdrant để truy xuất top-k đoạn văn bản liên quan.
+- [x] Gửi các đoạn ngữ cảnh tìm được sang Gemini Chat API (`generateContent`) để sinh câu trả lời hoàn chỉnh cho người dùng.
+- [ ] Hỗ trợ đọc thêm định dạng `.pdf`, `.docx` và tối ưu cắt chunk theo câu/đoạn văn.
+- [ ] Tách cấu hình `.env`, thêm `docker-compose.yml` và đóng gói giao diện / FastAPI cho người dùng cuối.
 
 ---
 
@@ -28,17 +30,24 @@ Trước khi chạy project, máy của bạn cần có sẵn:
 
 ---
 
-## 3. Hướng dẫn cài đặt và chạy thử
+## 3. Hướng dẫn cài đặt và chạy từ đầu
 
-### Bước 1: Khởi chạy Qdrant bằng Docker
+### Bước 1: Mở Docker Desktop & khởi chạy Qdrant
 
-```powershell
-docker run -d --name qdrant -p 6333:6333 -p 6334:6334 -v qdrant_data:/qdrant/storage qdrant/qdrant
-```
+Mở ứng dụng **Docker Desktop** trước, sau đó chạy lệnh trong PowerShell:
 
-Sau khi chạy xong, bạn có thể mở giao diện quản lý Qdrant tại: `http://localhost:6333/dashboard`
+- **Lần đầu tiên** (tạo và chạy container Qdrant):
+  ```powershell
+  docker run -d --name qdrant -p 6333:6333 -p 6334:6334 -v qdrant_data:/qdrant/storage qdrant/qdrant
+  ```
+- **Các lần chạy sau** (nếu container `qdrant` đã tồn tại nhưng đang tắt):
+  ```powershell
+  docker start qdrant
+  ```
 
-### Bước 2: Tạo môi trường ảo Python & cài đặt thư viện
+Kiểm tra Qdrant đã chạy bằng lệnh `docker ps` hoặc mở giao diện quản lý tại: `http://localhost:6333/dashboard`
+
+### Bước 2: Cài đặt thư viện Python
 
 ```powershell
 python -m venv .venv
@@ -62,7 +71,9 @@ Trên macOS / Linux (Bash/Zsh):
 export GOOGLE_API_KEY="YOUR_GEMINI_API_KEY"
 ```
 
-### Bước 4: Chạy script demo hiện tại
+### Bước 4: Chuẩn bị tài liệu & chạy chương trình
+
+Đảm bảo file `sample.txt` nằm cùng thư mục với `demo_rag.py`, sau đó chạy:
 
 ```powershell
 python demo_rag.py
@@ -70,11 +81,14 @@ python demo_rag.py
 
 ---
 
-## 4. Cấu trúc hiện tại
+## 4. Cấu trúc dự án hiện tại
 
 ```text
-practice/
-├── demo_rag.py        # Script thử nghiệm luồng Embedding -> Qdrant Upsert -> Semantic Search
+SinAPI/
+├── loader.py          # Đọc file văn bản (.txt) và chuẩn hóa Unicode tiếng Việt (NFC)
+├── chunker.py         # Cắt văn bản dài thành các đoạn nhỏ (chunk) có độ gối đầu (overlap)
+├── demo_rag.py        # Luồng RAG chính: Load -> Chunk -> Gemini Embed -> Qdrant -> Gemini Chat
+├── sample.txt         # File văn bản mẫu để thử nghiệm hỏi đáp
 ├── requirements.txt   # Danh sách thư viện Python cần cài
 └── README.md          # Tài liệu hướng dẫn dự án
 ```

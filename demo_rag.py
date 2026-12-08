@@ -1,10 +1,13 @@
 import os
 import requests
+from loader import load_text_file
+from chunker import chunk_text
 
 
 QDRANT_BASE_URL = "http://localhost:6333"           
 COLLECTION_NAME = "notebook_mini"                   
-GEMINI_EMBEDDING_MODEL = "models/gemini-embedding-2"  
+GEMINI_EMBEDDING_MODEL = "models/gemini-embedding-2"
+GEMINI_CHAT_MODEL = "models/gemini-3.5-flash-lite"
 
 
 qdrant_config = {
@@ -31,10 +34,14 @@ else:
     print(f"Collection '{COLLECTION_NAME}' already exists.")
 
 
+file_name = "sample.txt"
+loaded_text = load_text_file(file_name)
+chunks = chunk_text(loaded_text, chunk_size=300, overlap=50)
+
 notes = [
-    {"id": 1, "title": "Ôn tập Giải tích", "text": "Đa thức nội suy Newton dùng tỉ hiệu số cho các mốc bất kỳ."},
-    {"id": 2, "title": "Cấu hình Qdrant", "text": "Qdrant chạy cục bộ qua Docker trên cổng 6333 với volume qdrant_data."},
-]    
+    {"id": i + 1, "title": f"{file_name}(chunk{i})", "text": chunk}
+    for i, chunk in enumerate(chunks)
+]
 
 
 batch_url = f"https://generativelanguage.googleapis.com/v1beta/{GEMINI_EMBEDDING_MODEL}:batchEmbedContents"
@@ -72,7 +79,7 @@ res_upsert = requests.put(
 print("Lưu dữ liệu:", res_upsert.json())
 
 
-query_text = "Qdrant lưu dữ liệu ở đâu?"
+query_text = "Lão Hạc là người như thế nào?"
 
 
 embed_url = f"https://generativelanguage.googleapis.com/v1beta/{GEMINI_EMBEDDING_MODEL}:embedContent"
@@ -89,10 +96,29 @@ query_vector = res_q.json()["embedding"]["values"]
 
 res_search = requests.post(
     f"{QDRANT_BASE_URL}/collections/{COLLECTION_NAME}/points/query",
-    json={"query": query_vector, "limit": 1, "with_payload": True}
+    json={"query": query_vector, "limit": 3, "with_payload": True}
 )
 
 
 for hit in res_search.json()["result"]["points"]:
     print(f"\nKết quả tìm thấy (Điểm: {hit['score']:.4f}):")
     print(f"Tiêu đề: {hit['payload']['title']} - Nội dung: {hit['payload']['text']}")
+
+hits = res_search.json()["result"]["points"]
+
+context = "\n\n".join(hit["payload"]["text"] for hit in hits)
+
+prompt = f"""Bạn là trợ lý trả lời câu hỏi dựa trên tài liệu.
+Chỉ sử dụng thông tin trong phần Tài liệu dưới đây. Nếu không có thông tin, hãy nói rõ là không tìm thấy.
+Tài liệu: {context}
+Câu hỏi: {query_text}
+Trả lời:"""
+
+chat_url = f"https://generativelanguage.googleapis.com/v1beta/{GEMINI_CHAT_MODEL}:generateContent"
+chat_payload = { "contents": [{"parts": [{"text": prompt}]}]}
+
+
+res_chat = requests.post(chat_url, headers=GEMINI_HEADER, json=chat_payload)
+res_chat.raise_for_status()
+answer = res_chat.json()["candidates"][0]["content"]["parts"][0]["text"]
+print("\nCâu trả lời từ AI:\n", answer)
